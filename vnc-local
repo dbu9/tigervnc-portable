@@ -1,0 +1,288 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PATH="$HERE/usr/bin:$PATH"
+export PATH
+export LIBGL_DRIVERS_PATH="$HERE/usr/lib64${LIBGL_DRIVERS_PATH:+:$LIBGL_DRIVERS_PATH}"
+
+DISPLAY_EXPLICIT=0
+if [[ -n "${VNC_DISPLAY:-}" ]]; then
+  DISPLAY_EXPLICIT=1
+fi
+
+DISPLAY_NUM="${VNC_DISPLAY:-1}"
+DISPLAY_NAME=":${DISPLAY_NUM#:}"
+DISPLAY_NUM="${DISPLAY_NAME#:}"
+RFB_PORT="${VNC_PORT:-$((5900 + DISPLAY_NUM))}"
+GEOMETRY="${VNC_GEOMETRY:-1920x1080}"
+DEPTH="${VNC_DEPTH:-24}"
+SESSION_CMD="${VNC_SESSION:-}"
+SESSION_NAME="${VNC_SESSION_NAME:-portable}"
+
+CONFIG_DIR="${VNC_CONFIG_DIR:-$HERE/.vnc-local}"
+PASSWD_FILE="$CONFIG_DIR/passwd"
+PID_FILE="$CONFIG_DIR/Xvnc-${DISPLAY_NUM}.pid"
+SESSION_PID_FILE="$CONFIG_DIR/session-${DISPLAY_NUM}.pid"
+LOG_FILE="$CONFIG_DIR/Xvnc-${DISPLAY_NUM}.log"
+SESSION_LOG_FILE="$CONFIG_DIR/session-${DISPLAY_NUM}.log"
+AUTH_FILE="${VNC_XAUTHORITY:-$CONFIG_DIR/Xauthority}"
+
+set_display() {
+  DISPLAY_NUM="${1#:}"
+  DISPLAY_NAME=":$DISPLAY_NUM"
+  RFB_PORT="${VNC_PORT:-$((5900 + DISPLAY_NUM))}"
+  PID_FILE="$CONFIG_DIR/Xvnc-${DISPLAY_NUM}.pid"
+  SESSION_PID_FILE="$CONFIG_DIR/session-${DISPLAY_NUM}.pid"
+  LOG_FILE="$CONFIG_DIR/Xvnc-${DISPLAY_NUM}.log"
+  SESSION_LOG_FILE="$CONFIG_DIR/session-${DISPLAY_NUM}.log"
+}
+
+usage() {
+  cat <<EOF
+Usage: $0 {start|stop|status|passwd} [display]
+
+Environment:
+  VNC_DISPLAY   Display number. If unset, start auto-selects a free display.
+  VNC_PORT      RFB/VNC port, default 5900 + display
+  VNC_GEOMETRY  Screen size, default 1920x1080
+  VNC_DEPTH     Color depth, default 24
+  VNC_SESSION   Desktop command. If unset, auto-detect a local session.
+  VNC_CONFIG_DIR State directory, default ./.vnc-local
+  VNC_XAUTHORITY X authority file, default ./.vnc-local/Xauthority
+
+Examples:
+  $0 passwd
+  $0 start
+  $0 start 2
+  VNC_GEOMETRY=2560x1440 $0 start 2
+  $0 stop 1
+EOF
+}
+
+if [[ $# -gt 1 ]]; then
+  DISPLAY_EXPLICIT=1
+  VNC_DISPLAY="$2"
+  set_display "$VNC_DISPLAY"
+fi
+
+mkdir -p "$CONFIG_DIR"
+chmod 700 "$CONFIG_DIR"
+
+is_running() {
+  local pid_file="$1"
+  [[ -s "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null
+}
+
+is_display_free() {
+  local display_num="${1#:}"
+  local lock_file="/tmp/.X${display_num}-lock"
+  local socket_file="/tmp/.X11-unix/X${display_num}"
+
+  if [[ -e "$lock_file" ]]; then
+    local lock_pid
+    lock_pid="$(awk '{print $1}' "$lock_file" 2>/dev/null || true)"
+    if [[ -n "$lock_pid" ]] && kill -0 "$lock_pid" 2>/dev/null; then
+      return 1
+    fi
+  fi
+
+  [[ -S "$socket_file" ]] && return 1
+  return 0
+}
+
+choose_free_display() {
+  local candidate
+  for candidate in {1..99}; do
+    if is_display_free "$candidate"; then
+      set_display "$candidate"
+      return 0
+    fi
+  done
+
+  echo "No free VNC display found from :1 through :99."
+  return 1
+}
+
+detect_session() {
+  if [[ -n "$SESSION_CMD" ]]; then
+    if [[ "$SESSION_CMD" == "xterm" ]]; then
+      SESSION_CMD='xterm -geometry 100x30+40+40 -bg white -fg black -fa Monospace -fs 12'
+    elif [[ "$SESSION_CMD" == "xmessage" ]]; then
+      SESSION_CMD='xmessage -center "TigerVNC is running. No desktop session was started."'
+    fi
+    return 0
+  fi
+
+  local candidate
+  for candidate in startxfce4 mate-session openbox-session fluxbox xterm xmessage; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      SESSION_NAME="$candidate"
+      case "$candidate" in
+        xterm)
+          SESSION_CMD='xterm -geometry 100x30+40+40 -bg white -fg black -fa Monospace -fs 12'
+          ;;
+        xmessage)
+          SESSION_CMD='xmessage -center "TigerVNC is running. No desktop session was started."'
+          ;;
+        *)
+          SESSION_CMD="$candidate"
+          ;;
+      esac
+      return 0
+    fi
+  done
+
+  local desktop_file
+  for desktop_file in /usr/share/xsessions/*.desktop; do
+    [[ -f "$desktop_file" ]] || continue
+    local try_exec exec_cmd desktop_name
+    try_exec="$(awk -F= '/^TryExec=/ {print $2; exit}' "$desktop_file")"
+    exec_cmd="$(awk -F= '/^Exec=/ {print $2; exit}' "$desktop_file")"
+    desktop_name="$(basename "$desktop_file" .desktop)"
+    exec_cmd="${exec_cmd//%[A-Za-z]/}"
+    if [[ -n "$exec_cmd" ]] && { [[ -z "$try_exec" ]] || command -v "$try_exec" >/dev/null 2>&1; }; then
+      SESSION_CMD="$exec_cmd"
+      SESSION_NAME="$desktop_name"
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+check_display_available() {
+  local lock_file="/tmp/.X${DISPLAY_NUM}-lock"
+  local socket_file="/tmp/.X11-unix/X${DISPLAY_NUM}"
+
+  if [[ -e "$lock_file" ]]; then
+    local lock_pid
+    lock_pid="$(awk '{print $1}' "$lock_file" 2>/dev/null || true)"
+    if [[ -n "$lock_pid" ]] && kill -0 "$lock_pid" 2>/dev/null; then
+      echo "Display $DISPLAY_NAME is in use by pid $lock_pid ($lock_file)."
+      return 1
+    fi
+    echo "Removing stale display lock: $lock_file"
+    rm -f "$lock_file"
+  fi
+
+  if [[ -S "$socket_file" ]]; then
+    echo "Display $DISPLAY_NAME socket exists: $socket_file"
+    echo "If no X server is using it, remove it manually and retry."
+    return 1
+  fi
+
+  return 0
+}
+
+case "${1:-}" in
+  passwd)
+    "$HERE/usr/bin/vncpasswd" "$PASSWD_FILE"
+    chmod 600 "$PASSWD_FILE"
+    ;;
+
+  start)
+    if [[ "$DISPLAY_EXPLICIT" -eq 0 ]]; then
+      choose_free_display || exit 1
+      echo "Selected free display $DISPLAY_NAME"
+    fi
+
+    if is_running "$PID_FILE"; then
+      echo "Xvnc is already running on $DISPLAY_NAME (pid $(cat "$PID_FILE"))."
+      exit 0
+    fi
+
+    if [[ ! -f "$PASSWD_FILE" ]]; then
+      echo "No VNC password exists yet. Run: $0 passwd"
+      exit 1
+    fi
+
+    check_display_available || exit 1
+
+    AUTH_ARGS=()
+    if command -v xauth >/dev/null 2>&1; then
+      COOKIE="$(mcookie 2>/dev/null || true)"
+      if [[ -z "$COOKIE" ]]; then
+        COOKIE="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+      fi
+      xauth -f "$AUTH_FILE" add "$(hostname):$DISPLAY_NUM" . "$COOKIE" >/dev/null
+      xauth -f "$AUTH_FILE" add "$(hostname)/unix:$DISPLAY_NUM" . "$COOKIE" >/dev/null
+      AUTH_ARGS=(-auth "$AUTH_FILE")
+    else
+      echo "xauth not found; starting without X client authorization."
+    fi
+
+    "$HERE/usr/bin/Xvnc" "$DISPLAY_NAME" \
+      -geometry "$GEOMETRY" \
+      -depth "$DEPTH" \
+      -rfbport "$RFB_PORT" \
+      -rfbauth "$PASSWD_FILE" \
+      -SecurityTypes VncAuth \
+      -localhost \
+      "${AUTH_ARGS[@]}" \
+      -nolisten tcp \
+      -desktop "$(hostname):$DISPLAY_NUM ($USER)" \
+      >"$LOG_FILE" 2>&1 &
+    echo "$!" > "$PID_FILE"
+
+    sleep 1
+    if ! is_running "$PID_FILE"; then
+      echo "Xvnc failed to start. Log: $LOG_FILE"
+      rm -f "$PID_FILE"
+      exit 1
+    fi
+
+    if detect_session; then
+      (
+        export DISPLAY="$DISPLAY_NAME"
+        export XAUTHORITY="$AUTH_FILE"
+        export GDMSESSION="$SESSION_NAME"
+        export DESKTOP_SESSION="$SESSION_NAME"
+        export XDG_SESSION_DESKTOP="$SESSION_NAME"
+        if command -v dbus-launch >/dev/null 2>&1; then
+          exec dbus-launch --exit-with-session sh -c "$SESSION_CMD"
+        else
+          exec sh -c "$SESSION_CMD"
+        fi
+      ) >"$SESSION_LOG_FILE" 2>&1 &
+      echo "$!" > "$SESSION_PID_FILE"
+      echo "Started session: $SESSION_CMD"
+      sleep 1
+      if ! is_running "$SESSION_PID_FILE"; then
+        echo "Session command exited quickly. Log: $SESSION_LOG_FILE"
+      fi
+    else
+      rm -f "$SESSION_PID_FILE"
+      echo "No desktop session found; Xvnc is running with a blank display."
+      echo "Start apps manually with: DISPLAY=$DISPLAY_NAME XAUTHORITY=$AUTH_FILE <command>"
+    fi
+
+    echo "Started VNC display $DISPLAY_NAME on localhost:$RFB_PORT"
+    echo "Connect with: $HERE/usr/bin/vncviewer localhost:$RFB_PORT"
+    echo "Logs: $LOG_FILE and $SESSION_LOG_FILE"
+    ;;
+
+  stop)
+    if is_running "$SESSION_PID_FILE"; then
+      kill "$(cat "$SESSION_PID_FILE")" 2>/dev/null || true
+    fi
+    if is_running "$PID_FILE"; then
+      kill "$(cat "$PID_FILE")" 2>/dev/null || true
+    fi
+    rm -f "$SESSION_PID_FILE" "$PID_FILE"
+    echo "Stopped VNC display $DISPLAY_NAME"
+    ;;
+
+  status)
+    if is_running "$PID_FILE"; then
+      echo "Xvnc is running on $DISPLAY_NAME (pid $(cat "$PID_FILE"), port $RFB_PORT)."
+    else
+      echo "Xvnc is not running on $DISPLAY_NAME."
+    fi
+    ;;
+
+  *)
+    usage
+    exit 1
+    ;;
+esac
