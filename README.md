@@ -257,6 +257,29 @@ Firefox can be forced to use a separate profile:
 VNC_SESSION=firefox ./vnc-local start
 ```
 
+On Ubuntu, Firefox and Chromium may be Snap packages. Snap-packaged browsers can
+fail under an isolated/private DBus session, or attach to the existing desktop
+session if they use the host DBus session. If the browser exits quickly or the
+VNC screen stays black, try the host DBus mode:
+
+```bash
+VNC_DBUS=host VNC_SESSION=firefox ./vnc-local start
+VNC_DBUS=host VNC_SESSION=chromium ./vnc-local start
+VNC_DBUS=host VNC_SESSION=chromium-browser ./vnc-local start
+```
+
+`VNC_DBUS` accepts:
+
+```text
+private  default; creates an isolated DBus session
+host     keeps the current user DBus session
+none     unsets DBUS_SESSION_BUS_ADDRESS and starts without a private bus
+```
+
+If the browser opens on the main desktop instead of VNC, it is reusing the
+existing desktop session. In that case, prefer `xterm`, `ptyxis`, or a full
+lightweight session such as XFCE/MATE/Openbox for VNC.
+
 On Fedora Live, the available session may be GNOME. GNOME often does not start
 cleanly inside a standalone VNC server. Installing Fedora to disk is usually not
 the important difference; having a VNC-friendly session is. Try installing or

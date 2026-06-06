@@ -19,6 +19,7 @@ GEOMETRY="${VNC_GEOMETRY:-1920x1080}"
 DEPTH="${VNC_DEPTH:-24}"
 SESSION_CMD="${VNC_SESSION:-}"
 SESSION_NAME="${VNC_SESSION_NAME:-portable}"
+DBUS_MODE="${VNC_DBUS:-private}"
 
 CONFIG_DIR="${VNC_CONFIG_DIR:-$HERE/.vnc-local}"
 PASSWD_FILE="$CONFIG_DIR/passwd"
@@ -48,6 +49,7 @@ Environment:
   VNC_GEOMETRY  Screen size, default 1920x1080
   VNC_DEPTH     Color depth, default 24
   VNC_SESSION   Desktop command. If unset, auto-detect a local session.
+  VNC_DBUS      DBus mode for session: private, host, or none. Default private.
   VNC_CONFIG_DIR State directory, default ./.vnc-local
   VNC_XAUTHORITY X authority file, default ./.vnc-local/Xauthority
 
@@ -112,6 +114,10 @@ detect_session() {
       SESSION_CMD='xmessage -center "TigerVNC is running. No desktop session was started."'
     elif [[ "$SESSION_CMD" == "firefox" ]]; then
       SESSION_CMD="firefox --no-remote --profile '$CONFIG_DIR/firefox-$DISPLAY_NUM'"
+    elif [[ "$SESSION_CMD" == "chromium" ]]; then
+      SESSION_CMD="chromium --user-data-dir='$CONFIG_DIR/chromium-$DISPLAY_NUM' --no-first-run --ozone-platform=x11"
+    elif [[ "$SESSION_CMD" == "chromium-browser" ]]; then
+      SESSION_CMD="chromium-browser --user-data-dir='$CONFIG_DIR/chromium-$DISPLAY_NUM' --no-first-run --ozone-platform=x11"
     fi
     return 0
   fi
@@ -247,15 +253,31 @@ case "${1:-}" in
         export MOZ_ENABLE_WAYLAND=0
         unset WAYLAND_DISPLAY
         unset GNOME_SETUP_DISPLAY
-        unset DBUS_SESSION_BUS_ADDRESS
         mkdir -p "$CONFIG_DIR/firefox-$DISPLAY_NUM"
-        if command -v dbus-run-session >/dev/null 2>&1; then
-          exec dbus-run-session -- sh -c "$SESSION_CMD"
-        elif command -v dbus-launch >/dev/null 2>&1; then
-          exec dbus-launch --exit-with-session sh -c "$SESSION_CMD"
-        else
-          exec sh -c "$SESSION_CMD"
-        fi
+        mkdir -p "$CONFIG_DIR/chromium-$DISPLAY_NUM"
+        case "$DBUS_MODE" in
+          private)
+            unset DBUS_SESSION_BUS_ADDRESS
+            if command -v dbus-run-session >/dev/null 2>&1; then
+              exec dbus-run-session -- sh -c "$SESSION_CMD"
+            elif command -v dbus-launch >/dev/null 2>&1; then
+              exec dbus-launch --exit-with-session sh -c "$SESSION_CMD"
+            else
+              exec sh -c "$SESSION_CMD"
+            fi
+            ;;
+          host)
+            exec sh -c "$SESSION_CMD"
+            ;;
+          none)
+            unset DBUS_SESSION_BUS_ADDRESS
+            exec sh -c "$SESSION_CMD"
+            ;;
+          *)
+            echo "Invalid VNC_DBUS=$DBUS_MODE; use private, host, or none."
+            exit 1
+            ;;
+        esac
       ) >"$SESSION_LOG_FILE" 2>&1 &
       echo "$!" > "$SESSION_PID_FILE"
       echo "Started session: $SESSION_CMD"

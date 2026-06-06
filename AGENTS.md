@@ -88,6 +88,25 @@ otherwise attach to the existing Wayland/DBus session and open on the main
 desktop instead of the VNC display. This is an app/session integration issue,
 not an Xvnc issue.
 
+`VNC_DBUS` can tune DBus handling:
+
+- `private` - default; unset host bus and run under `dbus-run-session` or
+  `dbus-launch`
+- `host` - keep the current user bus; useful for Ubuntu Snap Firefox/Chromium
+- `none` - unset `DBUS_SESSION_BUS_ADDRESS` and run without a private bus
+
+Ubuntu Snap-packaged Firefox/Chromium can fail under `private` mode with portal
+or snap cgroup errors. Try:
+
+```bash
+VNC_DBUS=host VNC_SESSION=firefox ./vnc-local start
+VNC_DBUS=host VNC_SESSION=chromium ./vnc-local start
+VNC_DBUS=host VNC_SESSION=chromium-browser ./vnc-local start
+```
+
+If the browser opens on the main desktop, it is reusing the host session. Prefer
+`xterm`, `ptyxis`, or a real lightweight session for VNC.
+
 ## Fedora Live Findings
 
 Fedora Live may already use display `:1`. That is normal and not a TigerVNC
