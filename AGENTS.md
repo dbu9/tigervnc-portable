@@ -107,6 +107,13 @@ VNC_DBUS=host VNC_SESSION=chromium-browser ./vnc-local start
 If the browser opens on the main desktop, it is reusing the host session. Prefer
 `xterm`, `ptyxis`, or a real lightweight session for VNC.
 
+Browser black screens can also be caused by running the browser as the only VNC
+session with no window manager/compositor/portal environment, or by GPU/WebRender
+setup under `Xvnc`. The launcher sets `LIBGL_ALWAYS_SOFTWARE=1`,
+`MOZ_WEBRENDER=0`, and adds Chromium `--disable-gpu --disable-dev-shm-usage`.
+Still prefer launching browsers inside XFCE/MATE/Openbox instead of as the
+session command.
+
 ## Fedora Live Findings
 
 Fedora Live may already use display `:1`. That is normal and not a TigerVNC

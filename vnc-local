@@ -115,9 +115,9 @@ detect_session() {
     elif [[ "$SESSION_CMD" == "firefox" ]]; then
       SESSION_CMD="firefox --no-remote --profile '$CONFIG_DIR/firefox-$DISPLAY_NUM'"
     elif [[ "$SESSION_CMD" == "chromium" ]]; then
-      SESSION_CMD="chromium --user-data-dir='$CONFIG_DIR/chromium-$DISPLAY_NUM' --no-first-run --ozone-platform=x11"
+      SESSION_CMD="chromium --user-data-dir='$CONFIG_DIR/chromium-$DISPLAY_NUM' --no-first-run --ozone-platform=x11 --disable-gpu --disable-dev-shm-usage"
     elif [[ "$SESSION_CMD" == "chromium-browser" ]]; then
-      SESSION_CMD="chromium-browser --user-data-dir='$CONFIG_DIR/chromium-$DISPLAY_NUM' --no-first-run --ozone-platform=x11"
+      SESSION_CMD="chromium-browser --user-data-dir='$CONFIG_DIR/chromium-$DISPLAY_NUM' --no-first-run --ozone-platform=x11 --disable-gpu --disable-dev-shm-usage"
     fi
     return 0
   fi
@@ -251,6 +251,8 @@ case "${1:-}" in
         export GDK_BACKEND=x11
         export QT_QPA_PLATFORM=xcb
         export MOZ_ENABLE_WAYLAND=0
+        export MOZ_WEBRENDER=0
+        export LIBGL_ALWAYS_SOFTWARE=1
         unset WAYLAND_DISPLAY
         unset GNOME_SETUP_DISPLAY
         mkdir -p "$CONFIG_DIR/firefox-$DISPLAY_NUM"

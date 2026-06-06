@@ -280,6 +280,13 @@ If the browser opens on the main desktop instead of VNC, it is reusing the
 existing desktop session. In that case, prefer `xterm`, `ptyxis`, or a full
 lightweight session such as XFCE/MATE/Openbox for VNC.
 
+If the browser connects but shows a black VNC screen, the browser may have
+started without a usable window manager/compositor/portal environment, or it may
+be failing GPU/WebRender setup under `Xvnc`. The helper disables Wayland and
+requests software rendering for browser sessions, but browsers are still less
+reliable as the only VNC session command. Prefer starting a lightweight desktop
+or window manager first, then launch the browser inside it.
+
 On Fedora Live, the available session may be GNOME. GNOME often does not start
 cleanly inside a standalone VNC server. Installing Fedora to disk is usually not
 the important difference; having a VNC-friendly session is. Try installing or
