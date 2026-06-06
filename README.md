@@ -243,6 +243,20 @@ For a minimal visibility test, start a new display with:
 VNC_SESSION=xmessage ./vnc-local start
 ```
 
+Modern GNOME applications such as Firefox, Ptyxis, GNOME Terminal, Files, and
+other single-instance/DBus-activated apps may open on the main desktop instead
+of inside VNC if they attach to the existing Wayland or DBus session. The helper
+tries to isolate the VNC session by forcing X11-related environment variables,
+unsetting `WAYLAND_DISPLAY`, and using a private DBus session when available.
+For reliable VNC testing, prefer simple X11 applications such as `xterm` or a
+lightweight desktop session like XFCE/MATE/Openbox.
+
+Firefox can be forced to use a separate profile:
+
+```bash
+VNC_SESSION=firefox ./vnc-local start
+```
+
 On Fedora Live, the available session may be GNOME. GNOME often does not start
 cleanly inside a standalone VNC server. Installing Fedora to disk is usually not
 the important difference; having a VNC-friendly session is. Try installing or

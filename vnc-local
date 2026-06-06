@@ -110,6 +110,8 @@ detect_session() {
       SESSION_CMD='xterm -geometry 100x30+40+40 -bg white -fg black -fa Monospace -fs 12'
     elif [[ "$SESSION_CMD" == "xmessage" ]]; then
       SESSION_CMD='xmessage -center "TigerVNC is running. No desktop session was started."'
+    elif [[ "$SESSION_CMD" == "firefox" ]]; then
+      SESSION_CMD="firefox --no-remote --profile '$CONFIG_DIR/firefox-$DISPLAY_NUM'"
     fi
     return 0
   fi
@@ -239,7 +241,17 @@ case "${1:-}" in
         export GDMSESSION="$SESSION_NAME"
         export DESKTOP_SESSION="$SESSION_NAME"
         export XDG_SESSION_DESKTOP="$SESSION_NAME"
-        if command -v dbus-launch >/dev/null 2>&1; then
+        export XDG_SESSION_TYPE=x11
+        export GDK_BACKEND=x11
+        export QT_QPA_PLATFORM=xcb
+        export MOZ_ENABLE_WAYLAND=0
+        unset WAYLAND_DISPLAY
+        unset GNOME_SETUP_DISPLAY
+        unset DBUS_SESSION_BUS_ADDRESS
+        mkdir -p "$CONFIG_DIR/firefox-$DISPLAY_NUM"
+        if command -v dbus-run-session >/dev/null 2>&1; then
+          exec dbus-run-session -- sh -c "$SESSION_CMD"
+        elif command -v dbus-launch >/dev/null 2>&1; then
           exec dbus-launch --exit-with-session sh -c "$SESSION_CMD"
         else
           exec sh -c "$SESSION_CMD"
