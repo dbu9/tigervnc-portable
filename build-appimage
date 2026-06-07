@@ -60,6 +60,34 @@ copy_runtime_libs() {
   find "$APPDIR/usr/lib" -mindepth 1 -type d -empty -delete
 }
 
+install_default_password() {
+  local password_source=""
+  local password_value=""
+
+  if [[ "${VNC_NO_DEFAULT_PASSWORD:-0}" == "1" ]]; then
+    return 0
+  fi
+
+  if [[ -n "${VNC_PASSWORD_FILE:-}" ]]; then
+    if [[ ! -r "$VNC_PASSWORD_FILE" ]]; then
+      echo "VNC_PASSWORD_FILE is not readable: $VNC_PASSWORD_FILE" >&2
+      exit 1
+    fi
+    password_source="$VNC_PASSWORD_FILE"
+  else
+    password_value="${VNC_PASSWORD:-test1234}"
+    password_source="-"
+  fi
+
+  if [[ "$password_source" == "-" ]]; then
+    printf '%s\n' "$password_value" | "$ROOT/usr/bin/vncpasswd" -f > "$APPDIR/default-passwd"
+  else
+    "$ROOT/usr/bin/vncpasswd" -f < "$password_source" > "$APPDIR/default-passwd"
+  fi
+  chmod 600 "$APPDIR/default-passwd"
+  echo "Embedded default VNC password file."
+}
+
 build_appdir() {
   rm -rf "$APPDIR"
   mkdir -p "$APPDIR"
@@ -73,6 +101,7 @@ build_appdir() {
   chmod +x "$APPDIR/vnc-local"
 
   copy_runtime_libs
+  install_default_password
 
   cp "$ROOT/usr/share/icons/hicolor/128x128/apps/tigervnc.png" "$APPDIR/${APP_NAME}.png"
 
@@ -102,6 +131,13 @@ if [[ -z "${VNC_CONFIG_DIR:-}" ]]; then
   else
     export VNC_CONFIG_DIR="$HOME/.local/state/tigervnc-portable"
   fi
+fi
+
+mkdir -p "$VNC_CONFIG_DIR"
+chmod 700 "$VNC_CONFIG_DIR"
+if [[ -f "$APPDIR/default-passwd" && ! -f "$VNC_CONFIG_DIR/passwd" ]]; then
+  cp "$APPDIR/default-passwd" "$VNC_CONFIG_DIR/passwd"
+  chmod 600 "$VNC_CONFIG_DIR/passwd"
 fi
 
 case "${1:-}" in

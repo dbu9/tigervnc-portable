@@ -10,12 +10,14 @@ Important files:
 
 - `vnc-local` - local no-install launcher created for this folder
 - `build-appimage` - reproducible AppImage builder
+- `build-portable-run` - no-FUSE self-extracting executable builder
 - `README.md` - user-facing usage documentation
 - `usr/bin/Xvnc` - bundled VNC X server binary
 - `usr/bin/vncviewer` - bundled viewer
 - `usr/bin/vncpasswd` - bundled password tool
 - `.vnc-local/` - runtime state/logs/passwords created by `vnc-local`
 - `dist/TigerVNC-Portable-1.16.2-x86_64.AppImage` - generated AppImage
+- `dist/TigerVNC-Portable-1.16.2-x86_64.run` - generated no-FUSE executable
 
 ## Key Constraints
 
@@ -51,6 +53,37 @@ The builder downloads `appimagetool` into `build-appimage-tools/`, creates
 `dist/TigerVNC-Portable.AppDir`, copies `usr/`, `etc/`, `vnc-local`, docs, icon,
 and non-glibc runtime libraries detected by `ldd`, then packages the AppImage.
 
+Build-time default password support:
+
+Builds embed a default VNC password unless disabled. If `VNC_PASSWORD` and
+`VNC_PASSWORD_FILE` are not supplied, the default password is `test1234`.
+
+```bash
+VNC_PASSWORD='secret' ./build-appimage
+VNC_PASSWORD='secret' ./build-portable-run
+```
+
+or preferably:
+
+```bash
+printf '%s\n' 'secret' > /tmp/tigervnc-password
+VNC_PASSWORD_FILE=/tmp/tigervnc-password ./build-appimage
+VNC_PASSWORD_FILE=/tmp/tigervnc-password ./build-portable-run
+rm -f /tmp/tigervnc-password
+```
+
+Disable embedding:
+
+```bash
+VNC_NO_DEFAULT_PASSWORD=1 ./build-appimage
+VNC_NO_DEFAULT_PASSWORD=1 ./build-portable-run
+```
+
+This creates `default-passwd` in the AppDir/package using `vncpasswd -f`.
+`AppRun` copies it to `$VNC_CONFIG_DIR/passwd` only when that file does not
+exist. Existing runtime passwords are not overwritten. The embedded VNC password
+file is obfuscated, not a strong secret.
+
 The AppImage `AppRun` sets:
 
 - `PATH` to include bundled `usr/bin` and `usr/sbin`
@@ -75,6 +108,28 @@ Verified locally:
 dist/TigerVNC-Portable-1.16.2-x86_64.AppImage status 77
 dist/TigerVNC-Portable-1.16.2-x86_64.AppImage xvnc -version
 APPIMAGE_EXTRACT_AND_RUN=1 dist/TigerVNC-Portable-1.16.2-x86_64.AppImage status 78
+```
+
+Most AppImages require FUSE 2. On Ubuntu 24.04+ the compatibility package is
+typically `libfuse2t64`; without it, use:
+
+```bash
+APPIMAGE_EXTRACT_AND_RUN=1 dist/TigerVNC-Portable-1.16.2-x86_64.AppImage start
+```
+
+or build the no-FUSE `.run` artifact:
+
+```bash
+./build-portable-run
+dist/TigerVNC-Portable-1.16.2-x86_64.run status 79
+dist/TigerVNC-Portable-1.16.2-x86_64.run xvnc -version
+```
+
+The `.run` file extracts to `~/.cache/tigervnc-portable/1.16.2/` and can clean
+that cache with:
+
+```bash
+dist/TigerVNC-Portable-1.16.2-x86_64.run --clean
 ```
 
 ## Launcher Behavior

@@ -66,6 +66,81 @@ The AppImage bundles the TigerVNC files and common runtime libraries. It still
 does not bundle a full desktop environment, browser, Snap runtime, or every
 possible Linux system library.
 
+### Build With A Default Password
+
+Builds embed a default VNC password so first run does not require `passwd`.
+If no password is supplied, the default is:
+
+```text
+test1234
+```
+
+Recommended for real use: put a deployment-specific password in a temporary
+file and build from that file:
+
+```bash
+printf '%s\n' 'change-me-now' > /tmp/tigervnc-password
+VNC_PASSWORD_FILE=/tmp/tigervnc-password ./build-appimage
+VNC_PASSWORD_FILE=/tmp/tigervnc-password ./build-portable-run
+rm -f /tmp/tigervnc-password
+```
+
+Inline form:
+
+```bash
+VNC_PASSWORD='change-me-now' ./build-appimage
+VNC_PASSWORD='change-me-now' ./build-portable-run
+```
+
+Disable the embedded default password:
+
+```bash
+VNC_NO_DEFAULT_PASSWORD=1 ./build-appimage
+VNC_NO_DEFAULT_PASSWORD=1 ./build-portable-run
+```
+
+The generated package contains an obfuscated TigerVNC password file. It is not
+strong encryption; anyone with the artifact should be treated as someone who may
+eventually recover or reuse that password. Use a deployment-specific password.
+
+At runtime, the package copies the embedded default password to the writable
+state directory only when no password exists yet. Existing user passwords are not
+overwritten.
+
+Most AppImages need the FUSE 2 compatibility library. On Ubuntu 24.04 and newer
+that package is normally:
+
+```bash
+sudo apt install libfuse2t64
+```
+
+If you cannot or do not want to install FUSE, use AppImage extract-and-run mode:
+
+```bash
+APPIMAGE_EXTRACT_AND_RUN=1 ./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage start
+```
+
+or build/use the no-FUSE self-extracting executable:
+
+```bash
+./build-portable-run
+./dist/TigerVNC-Portable-1.16.2-x86_64.run passwd
+./dist/TigerVNC-Portable-1.16.2-x86_64.run start
+./dist/TigerVNC-Portable-1.16.2-x86_64.run viewer localhost:5902
+```
+
+The `.run` file extracts once into:
+
+```text
+~/.cache/tigervnc-portable/1.16.2/
+```
+
+Remove that extracted cache with:
+
+```bash
+./dist/TigerVNC-Portable-1.16.2-x86_64.run --clean
+```
+
 ## Requirements
 
 This is not a universal Linux binary bundle. It is portable only across

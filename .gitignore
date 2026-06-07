@@ -4,3 +4,4 @@ usr/*
 build-appimage-tools/
 dist/
 *.AppImage
+*.run

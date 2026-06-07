@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_NAME="TigerVNC-Portable"
+VERSION="1.16.2"
+ARCH_NAME="$(uname -m)"
+APPDIR="$ROOT/dist/${APP_NAME}.AppDir"
+OUT="$ROOT/dist/${APP_NAME}-${VERSION}-${ARCH_NAME}.run"
+
+"$ROOT/build-appimage"
+
+tmp_payload="$(mktemp)"
+tar -C "$APPDIR" -czf "$tmp_payload" .
+payload_sha256="$(sha256sum "$tmp_payload" | awk '{print $1}')"
+
+cat > "$OUT" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_NAME="TigerVNC-Portable"
+APP_VERSION="1.16.2"
+PAYLOAD_SHA256="__PAYLOAD_SHA256__"
+PAYLOAD_LINE="__PAYLOAD_BELOW__"
+
+if [[ -n "${XDG_CACHE_HOME:-}" ]]; then
+  BASE_CACHE="$XDG_CACHE_HOME"
+else
+  BASE_CACHE="$HOME/.cache"
+fi
+
+EXTRACT_DIR="${TIGERVNC_PORTABLE_EXTRACT_DIR:-$BASE_CACHE/tigervnc-portable/$APP_VERSION}"
+
+if [[ "${1:-}" == "--clean" ]]; then
+  rm -rf "$EXTRACT_DIR"
+  echo "Removed $EXTRACT_DIR"
+  exit 0
+fi
+
+mkdir -p "$EXTRACT_DIR"
+
+if [[ ! -x "$EXTRACT_DIR/AppRun" || ! -f "$EXTRACT_DIR/.payload-sha256" || "$(cat "$EXTRACT_DIR/.payload-sha256")" != "$PAYLOAD_SHA256" ]]; then
+  rm -rf "$EXTRACT_DIR"
+  mkdir -p "$EXTRACT_DIR"
+  script="$0"
+  payload_line="$(awk '/^__PAYLOAD_BELOW__$/ {print NR + 1; exit}' "$script")"
+  if [[ -z "$payload_line" ]]; then
+    echo "Could not locate embedded payload." >&2
+    exit 1
+  fi
+  tail -n +"$payload_line" "$script" | tar -xz -C "$EXTRACT_DIR"
+  printf '%s\n' "$PAYLOAD_SHA256" > "$EXTRACT_DIR/.payload-sha256"
+fi
+
+exec "$EXTRACT_DIR/AppRun" "$@"
+
+__PAYLOAD_BELOW__
+EOF
+
+sed -i "s/__PAYLOAD_SHA256__/$payload_sha256/" "$OUT"
+
+cat "$tmp_payload" >> "$OUT"
+rm -f "$tmp_payload"
+chmod +x "$OUT"
+
+echo "$OUT"
