@@ -1,3 +1,6 @@
 etc/*
 usr/*
 .vnc-local
+build-appimage-tools/
+dist/
+*.AppImage

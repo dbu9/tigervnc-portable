@@ -9,11 +9,13 @@ and without root for normal use.
 Important files:
 
 - `vnc-local` - local no-install launcher created for this folder
+- `build-appimage` - reproducible AppImage builder
 - `README.md` - user-facing usage documentation
 - `usr/bin/Xvnc` - bundled VNC X server binary
 - `usr/bin/vncviewer` - bundled viewer
 - `usr/bin/vncpasswd` - bundled password tool
 - `.vnc-local/` - runtime state/logs/passwords created by `vnc-local`
+- `dist/TigerVNC-Portable-1.16.2-x86_64.AppImage` - generated AppImage
 
 ## Key Constraints
 
@@ -26,6 +28,54 @@ distros, or hosts missing required libraries.
 
 The folder does not include a desktop environment. `Xvnc` can run, but a visible
 desktop/app must come from the host system or be provided by the user.
+
+The AppImage bundles TigerVNC files and common runtime libraries, but it still
+does not bundle a desktop environment, browser, Snap runtime, or every possible
+host system library.
+
+## AppImage
+
+Build:
+
+```bash
+./build-appimage
+```
+
+Output:
+
+```text
+dist/TigerVNC-Portable-1.16.2-x86_64.AppImage
+```
+
+The builder downloads `appimagetool` into `build-appimage-tools/`, creates
+`dist/TigerVNC-Portable.AppDir`, copies `usr/`, `etc/`, `vnc-local`, docs, icon,
+and non-glibc runtime libraries detected by `ldd`, then packages the AppImage.
+
+The AppImage `AppRun` sets:
+
+- `PATH` to include bundled `usr/bin` and `usr/sbin`
+- `LD_LIBRARY_PATH` to include bundled `usr/lib` and `usr/lib64`
+- `LIBGL_DRIVERS_PATH` to include bundled `usr/lib64`
+- `VNC_CONFIG_DIR` to `~/.local/state/tigervnc-portable` when not set
+
+AppImage command mapping:
+
+```bash
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage passwd
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage start
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage stop 2
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage status 2
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage viewer localhost:5902
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage xvnc -version
+```
+
+Verified locally:
+
+```bash
+dist/TigerVNC-Portable-1.16.2-x86_64.AppImage status 77
+dist/TigerVNC-Portable-1.16.2-x86_64.AppImage xvnc -version
+APPIMAGE_EXTRACT_AND_RUN=1 dist/TigerVNC-Portable-1.16.2-x86_64.AppImage status 78
+```
 
 ## Launcher Behavior
 

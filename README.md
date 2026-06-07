@@ -15,6 +15,57 @@ It runs `usr/bin/Xvnc` from this folder and stores runtime files in:
 .vnc-local/
 ```
 
+## AppImage
+
+This folder can also be packaged as a single AppImage:
+
+```bash
+./build-appimage
+```
+
+The generated file is:
+
+```text
+dist/TigerVNC-Portable-1.16.2-x86_64.AppImage
+```
+
+Use it like the local helper:
+
+```bash
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage passwd
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage start
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage status 2
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage stop 2
+```
+
+Connect with the bundled viewer:
+
+```bash
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage viewer localhost:5902
+```
+
+Run the bundled `Xvnc` directly:
+
+```bash
+./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage xvnc -version
+```
+
+The AppImage is read-only when mounted, so its runtime state defaults to:
+
+```text
+~/.local/state/tigervnc-portable/
+```
+
+Override it if needed:
+
+```bash
+VNC_CONFIG_DIR=/tmp/my-vnc-state ./dist/TigerVNC-Portable-1.16.2-x86_64.AppImage start
+```
+
+The AppImage bundles the TigerVNC files and common runtime libraries. It still
+does not bundle a full desktop environment, browser, Snap runtime, or every
+possible Linux system library.
+
 ## Requirements
 
 This is not a universal Linux binary bundle. It is portable only across
