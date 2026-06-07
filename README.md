@@ -1,4 +1,4 @@
-# Portable TigerVNC Folder
+# Portable TigerVNC Server
 
 This folder contains an extracted TigerVNC x86_64 GNU/Linux package. It can be
 used without installing TigerVNC system-wide and without root privileges.
