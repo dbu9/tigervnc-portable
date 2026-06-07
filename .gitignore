@@ -1,7 +1,13 @@
-etc/*
-usr/*
-.vnc-local
+# Runtime state
+.vnc-local/
+
+# Packaging outputs/tools
 build-appimage-tools/
 dist/
 *.AppImage
 *.run
+
+# Editor/temp files
+*.swp
+*.swo
+*~
